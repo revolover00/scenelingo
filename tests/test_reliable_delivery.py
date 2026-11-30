@@ -211,3 +211,21 @@ def test_legacy_summary_failure_does_not_abort_next_group(monkeypatch):
     users=[subscriber(1),dict(subscriber(2),level='B2')]
     assert run(bot,users).sent==2
     assert bot.send_video.call_count==2
+
+
+def test_due_media_is_saved_before_caption_failure_without_claiming_send(monkeypatch):
+    bot=fixture(monkeypatch)
+    worker.store.cached.return_value=None
+    worker.store.get_caption.return_value=None
+    lesson=content(); lesson['telegram_file_id']=None
+    monkeypatch.setattr(worker.store,'content',Mock(return_value=lesson))
+    persist=Mock()
+    def explain(*args):
+        persist.assert_called_once_with(1,'verified.mp4')
+        raise ValueError('caption quality rejected')
+    stats=asyncio.run(worker.run([subscriber()],bot,
+        Mock(return_value=(object(),SimpleNamespace(path='verified.mp4'))),explain,Mock(),persist_media=persist))
+    assert stats.failed==1 and stats.sent==0
+    bot.send_video.assert_not_called()
+    worker.store.claim.assert_not_called()
+    worker.db.advance_due_after_delivery.assert_not_called()

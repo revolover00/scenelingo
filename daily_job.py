@@ -254,7 +254,7 @@ def main() -> None:
                 def restore_clip(content):
                     return media.enter_context(preparation.restore(content, reload_verified_clip))
                 asyncio.run(run(subscribers, Bot(token=config.bot_token), select_localized_clip,
-                                localized_caption, restore_clip, stats, prepared_lookup=preparation.ready, shared_queue=True))
+                                localized_caption, restore_clip, stats, prepared_lookup=preparation.ready, shared_queue=True, persist_media=preparation.save_media))
             prepared, failed = preparation.prepare([sub for sub in db.due_subscribers(preparation.LOOKAHEAD_MINUTES) if sub['due_at'] > datetime.now(timezone.utc)], select_localized_clip, localized_caption)
             log.info('Lookahead: %s slots prepared, %s failed', prepared, failed)
             status = 'failed' if stats.failed or stats.uncertain or failed else 'completed'

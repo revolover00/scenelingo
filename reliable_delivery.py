@@ -78,7 +78,7 @@ async def send_video(bot, chat_id, video, caption, markup, sleep=asyncio.sleep):
     raise AssertionError('Unreachable')
 
 
-async def run(subscribers, bot, select, explain, reload_clip, stats=None, prepared_lookup=None, shared_queue=False):
+async def run(subscribers, bot, select, explain, reload_clip, stats=None, prepared_lookup=None, shared_queue=False, persist_media=None):
     stats = stats or Stats()
     groups = defaultdict(list)
     if shared_queue:
@@ -136,6 +136,11 @@ async def run(subscribers, bot, select, explain, reload_clip, stats=None, prepar
                 stage = 'check_unseen'
                 if store.seen_by(content['id'], [s['chat_id'] for s in audience]):
                     raise RuntimeError('No unseen verified content for this audience')
+                if persist_media and not content['telegram_file_id']:
+                    try:
+                        persist_media(content['id'], local_clip.path)
+                    except Exception:
+                        log.warning('Could not persist fresh media; current verified upload remains usable')
         except Exception as error:  # noqa: BLE001 - isolate external content-provider failures per group
             # Store only a classified outcome; never leak source URLs or secrets.
             log.warning('Content unavailable for %s/%s at %s (%s)', level, learning, stage, type(error).__name__)
