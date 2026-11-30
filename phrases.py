@@ -34,7 +34,7 @@ BANK = {
         Phrase('Stay safe', 'safety'), Phrase('Calm down', 'support'), Phrase('Cheer up', 'support'), Phrase('Keep going', 'motivation'), Phrase('Do your best', 'motivation'),
         Phrase('You can do it', 'motivation'), Phrase('Believe in yourself', 'motivation'), Phrase('Dream big', 'motivation'), Phrase('Stay strong', 'support'), Phrase('Do not quit', 'motivation'),
         Phrase('Just do it', 'motivation'), Phrase('Make it happen', 'work'), Phrase('Time to shine', 'work'), Phrase('Let us celebrate', 'events'), Phrase('Well said', 'communication'),
-        Phrase('That is true', 'discussion'), Phrase('Absolutely', 'communication'), Phrase('Exactly', 'communication'), Phrase('Of course', 'support'), Phrase('No doubt', 'discussion'),
+        Phrase('That is true', 'discussion'), Phrase('Absolutely right', 'communication'), Phrase('Exactly right', 'communication'), Phrase('Of course', 'support'), Phrase('No doubt', 'discussion'),
         Phrase('For sure', 'communication'), Phrase('You bet', 'communication'), Phrase('Why not', 'ideas'), Phrase('Sounds good', 'ideas'), Phrase('Fair enough', 'discussion'),
         Phrase('All good', 'support'), Phrase('All set', 'work'), Phrase('Ready to go', 'travel'), Phrase('Let us roll', 'work'), Phrase('On my way', 'travel'),
         Phrase('See you soon', 'greetings'), Phrase('Catch you later', 'greetings'), Phrase('Until next time', 'greetings'), Phrase('Have a great day', 'greetings'), Phrase('Enjoy your day', 'greetings'),

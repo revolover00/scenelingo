@@ -3,19 +3,22 @@ from __future__ import annotations
 
 import json
 import logging
-import subprocess
-import shutil
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 from openai import OpenAI
+from prompts import LEVEL_SYSTEM, EXPRESSIONS_SYSTEM, MEANING_SYSTEM
 
+from ai_observability import tracked
+import audio_cache
+from expression_quality import useful_expression
 from clip_cafe import matches
 from config import config
-from preferences import LANGUAGES, validate_language
-from media_tools import ffmpeg_executable
 from lessons import parse_lesson, render_lesson
-from ai_observability import tracked
+from media_tools import ffmpeg_executable
+from preferences import LANGUAGES, validate_language
 
 log = logging.getLogger(__name__)
 NAMES = {item['code']: item['name'] for item in LANGUAGES}
@@ -23,7 +26,7 @@ DETECTED_NAMES = {
     'en': {'english', 'en'}, 'zh': {'chinese', 'mandarin', 'zh'},
     'hi': {'hindi', 'hi'}, 'es': {'spanish', 'es'}, 'fr': {'french', 'fr'},
     'ar': {'arabic', 'ar'}, 'pt': {'portuguese', 'pt'}, 'ru': {'russian', 'ru'},
-    'de': {'german', 'de'}, 'ja': {'japanese', 'ja'},
+    'de': {'german', 'de'}, 'ja': {'japanese', 'ja'}, 'ko': {'korean', 'ko'},
 }
 
 
@@ -44,7 +47,7 @@ def expressions(language: str, level: str, seen: set[str], recent_topics: list[s
               f'Avoid these already-used phrases: {", ".join(list(seen)[-100:])}. '
               'Return only JSON: {"expressions": [{"text": "...", "topic": "..."}]}')
     response = tracked('expressions', client().chat.completions.create,
-        model=config.groq_model, messages=[{'role': 'user', 'content': prompt}],
+        model=config.groq_model, messages=[{'role': 'system', 'content': EXPRESSIONS_SYSTEM + '\n' + LEVEL_SYSTEM[level]}, {'role': 'user', 'content': prompt}],
         temperature=0.6, max_tokens=1200, response_format={'type': 'json_object'},
     )
     raw = json.loads(response.choices[0].message.content or '{}')
@@ -59,23 +62,7 @@ def expressions(language: str, level: str, seen: set[str], recent_topics: list[s
         if not isinstance(text, str) or not isinstance(topic, str):
             continue
         text, topic = text.strip(), topic.strip()
-        # Chinese and Japanese do not reliably separate words with spaces.
-        multiword = language in {'zh', 'ja'} or len(text.split()) >= 2
-        words = text.split()
-        if len(words) < 2 or len(words) > 7:
-            continue
-        if len(set(w.lower() for w in words)) != len(words):
-            continue
-        if len(text) > 60:
-            continue
-        # Reject generic factual/scientific garbage
-        bad_substrings = ['fossil', 'photosynthesis', 'requires very', 'special circumstances', 'requires special']
-        if any(b in text.lower() for b in bad_substrings):
-            continue
-        if text.lower().startswith(('fossilization','photosynthesis','mitosis','evolution requires')):
-            continue
-        if (multiword and 2 <= len(text) <= 60 and 1 <= len(topic) <= 50
-                and '\n' not in text and text.casefold() not in seen):
+        if useful_expression(text, language) and 1 <= len(topic) <= 50 and text.casefold() not in seen:
             result.append((text, topic))
     if not result:
         raise ValueError('Model returned no valid new expressions')
@@ -102,7 +89,7 @@ def meaning(phrase: str, learning: str, explanation: str, level: str) -> str:
     )
     response = tracked('explanation', client().chat.completions.create,
         model=config.groq_model,
-        messages=[{'role': 'system', 'content': 'You are a precise language tutor. Return only the requested JSON lesson.'},
+        messages=[{'role': 'system', 'content': MEANING_SYSTEM + '\n' + LEVEL_SYSTEM[level]},
                   {'role': 'user', 'content': prompt}],
         response_format={'type': 'json_object'}, temperature=0.3, max_tokens=450,
     )
@@ -124,7 +111,7 @@ def meaning(phrase: str, learning: str, explanation: str, level: str) -> str:
 STREAM_LANGUAGES = {
     'en': {'eng'}, 'zh': {'zho', 'chi'}, 'hi': {'hin'}, 'es': {'spa'},
     'fr': {'fra', 'fre'}, 'ar': {'ara'}, 'pt': {'por'}, 'ru': {'rus'},
-    'de': {'deu', 'ger'}, 'ja': {'jpn'},
+    'de': {'deu', 'ger'}, 'ja': {'jpn'}, 'ko': {'kor'},
 }
 
 
@@ -143,7 +130,7 @@ def likely_audio_language(path: Path, language: str) -> bool:
             # The bundled FFmpeg does not include ffprobe. Its inspection
             # output still reports stream language when one is present.
             result = subprocess.run([ffmpeg_executable(), '-hide_banner', '-i', str(path)],
-                                    capture_output=True, text=True, timeout=10)
+                                    check=False, capture_output=True, text=True, timeout=10)
             match = re.search(r'Stream #\d+:\d+\(([A-Za-z]{3})\).*?Audio:', result.stderr)
             tag = match.group(1).lower() if match else ''
         return not tag or tag == 'und' or tag in STREAM_LANGUAGES[language]
@@ -157,6 +144,11 @@ def transcript_for_language(path: Path, language: str) -> str | None:
     validate_language(language)
     if not likely_audio_language(path, language):
         return None
+    audio_hash = audio_cache.key(path)
+    cached = audio_cache.get(audio_hash)
+    if cached:
+        detected, text = cached
+        return text if detected in DETECTED_NAMES[language] and text.strip() else None
     with path.open('rb') as video:
         transcript = tracked('transcription', client().audio.transcriptions.create,
             model='whisper-large-v3-turbo', file=video,
@@ -164,6 +156,8 @@ def transcript_for_language(path: Path, language: str) -> str | None:
         )
     detected = (getattr(transcript, 'language', '') or '').casefold()
     text = getattr(transcript, 'text', '') or ''
+    if detected and text.strip():
+        audio_cache.save(audio_hash, detected, text)
     return text if detected in DETECTED_NAMES[language] and text.strip() else None
 
 

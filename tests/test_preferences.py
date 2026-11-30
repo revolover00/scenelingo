@@ -4,7 +4,8 @@ from preferences import LANGUAGE_CODES, validate_interval, validate_language
 
 
 def test_supported_languages():
-    assert len(LANGUAGE_CODES) == 10
+    assert len(LANGUAGE_CODES) == 11
+    assert {'hi', 'ko'} <= LANGUAGE_CODES
     assert validate_language('en') == 'en'
     with pytest.raises(ValueError):
         validate_language('invalid')

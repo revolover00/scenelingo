@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Telegram webhook: subscribe, change CEFR level, and see the latest expression.
 import pg from 'pg';
 import { postgresOptions } from '../lib/postgres-config.js';
@@ -7,13 +8,10 @@ import { text, intervalLabel, validInterval, intervalKeyboard, levelKeyboard, ui
 
 const { Client } = pg;
 const LEVELS = ['A2', 'B1', 'B2', 'C1', 'C2'];
-const LANGUAGES = [
-  ['en', 'English'], ['zh', '中文'], ['hi', 'हिन्दी'], ['es', 'Español'],
-  ['fr', 'Français'], ['ar', 'العربية'], ['pt', 'Português'], ['ru', 'Русский'],
-  ['de', 'Deutsch'], ['ja', '日本語'],
-];
+const LANGUAGES = JSON.parse(readFileSync(new URL('../languages.json', import.meta.url), 'utf8'))
+  .map(({code,label}) => [code,label]);
 const CODES = new Set(LANGUAGES.map(([code]) => code));
-const languageKeyboard = (kind) => ({ inline_keyboard: Array.from({ length: 5 }, (_, row) =>
+const languageKeyboard = (kind) => ({ inline_keyboard: Array.from({ length: Math.ceil(LANGUAGES.length / 2) }, (_, row) =>
   LANGUAGES.slice(row * 2, row * 2 + 2).map(([code, label]) => ({ text: label, callback_data: `${kind}:${code}` }))) });
 const label = code => LANGUAGES.find(([key]) => key === code)?.[1] || code;
 const fallbackLanguage = user => user?.language_code?.toLowerCase().startsWith('en') ? 'en' : 'ar';

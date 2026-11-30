@@ -28,7 +28,7 @@ def test_malformed_lessons_fail_closed(raw):
 
 
 def test_lesson_payload_must_be_an_object():
-    with pytest.raises((TypeError, ValueError)):
+    with pytest.raises(TypeError):
         parse_lesson('[]')
 
 
@@ -57,13 +57,13 @@ def test_oversized_verified_expression_is_never_silently_truncated():
 
 def test_json_contract_and_no_scene_hallucination_prompt(monkeypatch):
     fake = MagicMock()
-    fake.chat.completions.create.return_value = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(DATA)))])
+    fake.chat.completions.create.return_value = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({**DATA, 'meaning':'نفد صبري'})))])
     monkeypatch.setattr(multilingual, 'client', lambda: fake)
     result = multilingual.meaning('I can’t take it anymore', 'en', 'ar', 'B2')
     call = fake.chat.completions.create.call_args.kwargs
     assert call['response_format'] == {'type': 'json_object'}
     prompt = call['messages'][-1]['content']
-    assert ('Egyptian Arabic' in prompt or 'Modern Standard Arabic' in prompt) and 'watched the clip' in prompt
+    assert 'Modern Standard Arabic' in prompt and 'have not watched the clip' in prompt
     assert 'المعنى' in result and 'مثال جديد' in result
     fake.chat.completions.create.assert_called_once()
 
@@ -72,3 +72,12 @@ def test_sanitizes_control_characters_and_preserves_natural_script():
     parsed = parse_lesson(json.dumps({**DATA, 'meaning': '\u202eمعنى\n\tواضح'}))
     assert parsed['meaning'] == 'معنى واضح'
     assert units(compact('🙂' * 40, 25)) <= 25
+
+
+@pytest.mark.parametrize('meaning,example', [('هذا معنى طويل يتجاوز أربعة كلمات', 'An original example.'), ('نفد صبري', 'Take your time')])
+def test_short_fusha_and_distinct_example_remain_required(monkeypatch,meaning,example):
+    fake=MagicMock()
+    fake.chat.completions.create.return_value=SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({**DATA,'meaning':meaning,'example':example})))])
+    monkeypatch.setattr(multilingual,'client',lambda:fake)
+    with pytest.raises(ValueError):
+        multilingual.meaning('Take your time','en','ar','B1')

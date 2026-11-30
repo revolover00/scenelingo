@@ -62,3 +62,22 @@ def test_english_search_hint_need_not_be_spoken_but_expression_must_be(monkeypat
     monkeypatch.setattr(source_first.clip_cafe, 'find_clip', search)
     expression, found = source_first.find_expression_clip('en', 'C1', set(), [])
     assert expression[0] == 'consider all the implications' and found is clip
+
+
+def test_source_expression_cannot_bypass_conversational_quality_checks(monkeypatch):
+    text = 'Fossilization requires very special circumstances'
+    monkeypatch.setattr(source_first.multilingual, 'client', lambda: response('{"text":"'+text+'", "topic":"science"}'))
+    assert source_first.extract_expression(text,'en','C2',set(),[]) is None
+
+
+def test_english_search_hints_include_requested_curriculum(monkeypatch):
+    import pytest
+    monkeypatch.setattr(source_first.random, 'shuffle', lambda seeds: seeds.sort(key=lambda pair: pair[0]!='foregone'))
+    searched=[]
+    def search(seed, **kwargs):
+        searched.append(seed)
+        raise RuntimeError('none')
+    monkeypatch.setattr(source_first.clip_cafe,'find_clip',search)
+    with pytest.raises(RuntimeError):
+        source_first.find_expression_clip('en','C2',set(),[])
+    assert searched[0]=='foregone'

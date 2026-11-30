@@ -48,5 +48,10 @@
     "code": "ko",
     "name": "Korean",
     "label": "한국어"
+  },
+  {
+    "code": "hi",
+    "name": "Hindi",
+    "label": "हिन्दी"
   }
 ]
