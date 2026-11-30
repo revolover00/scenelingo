@@ -96,3 +96,13 @@ CREATE TABLE IF NOT EXISTS audio_transcripts (
     expires_at TIMESTAMPTZ NOT NULL DEFAULT now()+interval '7 days',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- A difficult language must not consume every reserve-refill opportunity.
+CREATE TABLE IF NOT EXISTS reserve_backoff (
+    level TEXT NOT NULL,
+    learning_language TEXT NOT NULL,
+    failures INTEGER NOT NULL DEFAULT 1,
+    retry_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY(level,learning_language)
+);

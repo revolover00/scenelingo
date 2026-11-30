@@ -53,6 +53,27 @@ def incomplete(level, learning, audience):
         return dict(row) if row else None
 
 
+def refill_allowed(level, learning):
+    with db.session() as conn, conn.cursor() as cur:
+        cur.execute('SELECT 1 FROM reserve_backoff WHERE level=%s AND learning_language=%s AND retry_at>now()', (level,learning))
+        return cur.fetchone() is None
+
+
+def defer_refill(level, learning):
+    with db.session() as conn, conn.cursor() as cur:
+        cur.execute('''INSERT INTO reserve_backoff(level,learning_language,retry_at)
+            VALUES(%s,%s,now()+interval '15 minutes')
+            ON CONFLICT(level,learning_language) DO UPDATE SET
+            failures=reserve_backoff.failures+1,
+            retry_at=now()+make_interval(mins=>LEAST(120,15*(1 << LEAST(reserve_backoff.failures,3)))),
+            updated_at=now()''', (level,learning))
+
+
+def clear_backoff(level, learning):
+    with db.session() as conn, conn.cursor() as cur:
+        cur.execute('DELETE FROM reserve_backoff WHERE level=%s AND learning_language=%s', (level,learning))
+
+
 def refill(subscribers, select, explain):
     groups = defaultdict(list)
     for sub in subscribers:
@@ -63,7 +84,7 @@ def refill(subscribers, select, explain):
                     for key, audience in groups.items())
     built = failed = 0
     for available, (level, learning), audience in ranked:
-        if available >= TARGET or built + failed >= MAX_NEW_PER_RUN:
+        if available >= TARGET or built + failed >= MAX_NEW_PER_RUN or not refill_allowed(level,learning):
             continue
         try:
             audience = [s for s in audience if db.still_due_with_settings(s, 1440)]
@@ -84,9 +105,11 @@ def refill(subscribers, select, explain):
                     caption = explain(content['phrase'], SimpleNamespace(title=content['video_title'],
                         url=content['source_url']), level, learning, language)
                     store.save_caption(content['id'], language, caption)
+            clear_backoff(level,learning)
             built += 1
         except Exception as error:
             print(f'::warning title=Reserve refill::{level}/{learning}: {type(error).__name__}', flush=True)
+            defer_refill(level,learning)
             failed += 1
     for (level, learning), audience in groups.items():
         print(f'::notice title=Reserve stock::{level}/{learning}: minimum_ready={min(stock(s) for s in audience)}, target={TARGET}', flush=True)

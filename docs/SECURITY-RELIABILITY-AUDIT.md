@@ -167,3 +167,29 @@ required: Settings → Rules → Rulesets, target `main`, active enforcement, bl
 force pushes and deletions; require pull requests and the `test` check. Restrict
 bypass actors. Until that is done, repository-side prevention of another history
 replacement is NOT complete.
+
+## Recovery with newer curriculum/storage changes
+
+The later production logs again showed zero sends for verified C2 English content;
+the deployed daily workflow did not invoke reserve refill or overdue checks. The
+last green workflow alone is not evidence of the last confirmed Telegram receipt.
+This recovery integrates current storage/curriculum work rather than discarding it:
+level-specific prompts are actually passed to generation and source selection,
+short Fusha meaning and distinct-example requirements remain enforced, and
+transcript-derived expressions cannot bypass the conversational quality filter.
+
+Verified media is now persisted before due-caption generation. A rejected caption
+therefore need not discard a successfully verified clip and repeat discovery.
+
+A real recovery attempt confirmed one successful send but also exposed two
+historical unresolved send records and an empty Arabic A2 reserve. Those records
+are not automatically acknowledged or replayed. Unavailable Arabic content is not
+relabelled as another language or replaced by an unverified lesson.
+
+Refill failure now imposes a durable per-language/level delay of 15 minutes,
+exponentially increasing to at most two hours, cleared on success. This prevents
+an empty but failing group from monopolizing every refill opportunity and starving
+healthy groups. Due-time delivery remains independent of this reserve-only delay.
+Persistent unknown sends keep the incident open for manual review even when new
+normal deliveries succeed. This is intentional and must not be reported as an
+all-green recovery.
