@@ -6,6 +6,9 @@ import random
 
 import clip_cafe
 import multilingual
+import phrases
+import re
+from expression_quality import useful_expression
 from ai_observability import tracked
 from prompts import LEVEL_SYSTEM, EXPRESSIONS_SYSTEM
 from preferences import validate_language
@@ -52,7 +55,7 @@ def extract_expression(transcript: str, language: str, level: str, seen: set[str
     if not isinstance(text, str) or not isinstance(topic, str):
         return None
     text, topic = text.strip(), topic.strip()
-    if not (2 <= len(text) <= 100 and 1 <= len(topic) <= 50 and '\n' not in text):
+    if not useful_expression(text, language) or not 1 <= len(topic) <= 50:
         return None
     if language not in {'zh', 'ja'} and len(text.split()) < 2:
         return None
@@ -69,7 +72,13 @@ def find_expression_clip(language: str, level: str, seen: set[str], topics: list
     # subtitle index is sparse (notably Hindi); audio is independently checked.
     seeds += [(seed, 'en') for seed in ('thank you', 'what happened', 'i dont know', 'lets go')]
     if language == 'en':
-        seeds = [(seed, language) for seed in SEEDS['en']]
+        # Search hints must cover the requested curriculum, not only eight
+        # generic words that repeatedly return the same small set of scenes.
+        stop = {'that','this','with','have','your','there','what','will','would','could','should','into','from','under','over','take','make','about'}
+        words = [word.casefold() for phrase in phrases.BANK[level]
+                 for word in re.findall(r'[A-Za-z]{4,}', phrase.text)
+                 if word.casefold() not in stop]
+        seeds = [(seed, language) for seed in dict.fromkeys([*SEEDS['en'], *words])]
     random.shuffle(seeds)
     # Bound the search per run so one difficult language cannot stall all users.
     for seed, search_language in seeds[:2]:

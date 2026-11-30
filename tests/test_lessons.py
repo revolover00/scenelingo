@@ -72,3 +72,12 @@ def test_sanitizes_control_characters_and_preserves_natural_script():
     parsed = parse_lesson(json.dumps({**DATA, 'meaning': '\u202eمعنى\n\tواضح'}))
     assert parsed['meaning'] == 'معنى واضح'
     assert units(compact('🙂' * 40, 25)) <= 25
+
+
+@pytest.mark.parametrize('meaning,example', [('هذا معنى طويل يتجاوز أربعة كلمات', 'An original example.'), ('نفد صبري', 'Take your time')])
+def test_short_fusha_and_distinct_example_remain_required(monkeypatch,meaning,example):
+    fake=MagicMock()
+    fake.chat.completions.create.return_value=SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({**DATA,'meaning':meaning,'example':example})))])
+    monkeypatch.setattr(multilingual,'client',lambda:fake)
+    with pytest.raises(ValueError):
+        multilingual.meaning('Take your time','en','ar','B1')

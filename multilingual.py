@@ -13,6 +13,7 @@ from prompts import LEVEL_SYSTEM, EXPRESSIONS_SYSTEM, MEANING_SYSTEM
 
 from ai_observability import tracked
 import audio_cache
+from expression_quality import useful_expression
 from clip_cafe import matches
 from config import config
 from lessons import parse_lesson, render_lesson
@@ -61,23 +62,7 @@ def expressions(language: str, level: str, seen: set[str], recent_topics: list[s
         if not isinstance(text, str) or not isinstance(topic, str):
             continue
         text, topic = text.strip(), topic.strip()
-        # Chinese and Japanese do not reliably separate words with spaces.
-        multiword = language in {'zh', 'ja'} or len(text.split()) >= 2
-        words = text.split()
-        if language not in {'zh', 'ja'} and (len(words) < 2 or len(words) > 7):
-            continue
-        if len(set(w.lower() for w in words)) != len(words):
-            continue
-        if len(text) > 60:
-            continue
-        # Reject generic factual/scientific garbage
-        bad_substrings = ['fossil', 'photosynthesis', 'requires very', 'special circumstances', 'requires special']
-        if any(b in text.lower() for b in bad_substrings):
-            continue
-        if text.lower().startswith(('fossilization','photosynthesis','mitosis','evolution requires')):
-            continue
-        if (multiword and 2 <= len(text) <= 60 and 1 <= len(topic) <= 50
-                and '\n' not in text and text.casefold() not in seen):
+        if useful_expression(text, language) and 1 <= len(topic) <= 50 and text.casefold() not in seen:
             result.append((text, topic))
     if not result:
         raise ValueError('Model returned no valid new expressions')
