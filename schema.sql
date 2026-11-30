@@ -79,3 +79,17 @@ CREATE TABLE IF NOT EXISTS admin_login_limits (
     attempts INTEGER NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL
 );
+
+-- Preserve legacy Hindi subscribers while enabling the newer Korean catalog.
+DO $$
+DECLARE col TEXT; constraint_name TEXT;
+BEGIN
+  FOREACH col IN ARRAY ARRAY['learning_language','explanation_language'] LOOP
+    constraint_name := 'subscriber_preferences_' || col || '_check';
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='subscriber_preferences'::regclass
+      AND conname=constraint_name AND pg_get_constraintdef(oid) NOT LIKE '%ko%') THEN
+      EXECUTE format('ALTER TABLE subscriber_preferences DROP CONSTRAINT %I',constraint_name);
+      EXECUTE format('ALTER TABLE subscriber_preferences ADD CONSTRAINT %I CHECK (%I IN (''en'',''zh'',''hi'',''es'',''fr'',''ar'',''pt'',''ru'',''de'',''ja'',''ko''))',constraint_name,col);
+    END IF;
+  END LOOP;
+END $$;

@@ -7,6 +7,7 @@ import random
 import clip_cafe
 import multilingual
 from ai_observability import tracked
+from prompts import LEVEL_SYSTEM, EXPRESSIONS_SYSTEM
 from preferences import validate_language
 
 # Seeds are search hints, not the expression sent to the learner. The actual
@@ -33,13 +34,14 @@ def extract_expression(transcript: str, language: str, level: str, seen: set[str
         f'Choose one complete useful {multilingual.NAMES[language]} sentence or multi-word expression '
         f'suitable for CEFR {level} learners from this speech transcript. '
         'Copy it exactly, as a contiguous span. Do not invent, translate, paraphrase, or use a single word. '
+        'Choose a conversational idiom, collocation, phrasal verb or useful spoken chunk, not a generic factual or scientific statement. '
         'Do not use a name, profanity or unrelated sound. If no suitable expression exists return null. '
         f'Prefer topics other than {", ".join(topics[:3])}. '
         f'Do not select these previously used or reserved expressions: {sorted(seen)[-100:]!r}. '
         f'Transcript: {transcript[:3000]!r}\n'
         'Return JSON only: {"text": "...", "topic": "..."}, or {"text": null}.')
     response = tracked('source_expression', multilingual.client().chat.completions.create,
-        model=multilingual.config.groq_model, messages=[{'role': 'user', 'content': prompt}],
+        model=multilingual.config.groq_model, messages=[{'role': 'system', 'content': EXPRESSIONS_SYSTEM + '\n' + LEVEL_SYSTEM[level]}, {'role': 'user', 'content': prompt}],
         temperature=0.1, max_tokens=250, response_format={'type': 'json_object'},
     )
     try:

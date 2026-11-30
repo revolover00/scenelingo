@@ -57,13 +57,13 @@ def test_oversized_verified_expression_is_never_silently_truncated():
 
 def test_json_contract_and_no_scene_hallucination_prompt(monkeypatch):
     fake = MagicMock()
-    fake.chat.completions.create.return_value = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(DATA)))])
+    fake.chat.completions.create.return_value = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({**DATA, 'meaning':'نفد صبري'})))])
     monkeypatch.setattr(multilingual, 'client', lambda: fake)
     result = multilingual.meaning('I can’t take it anymore', 'en', 'ar', 'B2')
     call = fake.chat.completions.create.call_args.kwargs
     assert call['response_format'] == {'type': 'json_object'}
     prompt = call['messages'][-1]['content']
-    assert 'Egyptian Arabic' in prompt and 'have not watched the clip' in prompt
+    assert 'Modern Standard Arabic' in prompt and 'have not watched the clip' in prompt
     assert 'المعنى' in result and 'مثال جديد' in result
     fake.chat.completions.create.assert_called_once()
 
