@@ -108,3 +108,20 @@ test('admin throttling SQL locks after twenty guesses and expires safely',async(
   assert.equal((await db.query(query,['different-key'])).rows[0].allowed,true);
  }finally{await db.close();}
 });
+
+test('reserve failures back off per group without blocking other languages',async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec(read('schema.sql'));await db.exec(read('reliability.sql'));
+  let n=0;
+  const query=read('content_reserve.py').match(/cur.execute\('''(INSERT INTO reserve_backoff[\s\S]*?)'''/)[1].replace(/%s/g,()=>'$'+(++n));
+  await db.query(query,['C2','ar']);await db.query(query,['C2','ar']);
+  const result=await db.query("SELECT failures,extract(epoch from (retry_at-now()))/60 AS minutes FROM reserve_backoff WHERE level='C2' AND learning_language='ar'");
+  assert.equal(result.rows[0].failures,2);
+  assert.ok(Number(result.rows[0].minutes)>29 && Number(result.rows[0].minutes)<=30.1);
+  assert.equal((await db.query("SELECT * FROM reserve_backoff WHERE learning_language='en'")).rows.length,0);
+  for(let i=0;i<6;i++)await db.query(query,['C2','ar']);
+  const limit=await db.query('SELECT extract(epoch from (retry_at-now()))/60 AS minutes FROM reserve_backoff');
+  assert.ok(Number(limit.rows[0].minutes)<=120.1);
+ }finally{await db.close();}
+});
