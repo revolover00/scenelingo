@@ -23,7 +23,9 @@ def stock(sub):
               AND EXISTS (SELECT 1 FROM lesson_captions cap WHERE cap.content_id=c.id
                 AND cap.explanation_language=%s)
               AND NOT EXISTS (SELECT 1 FROM delivery_attempts a WHERE a.content_id=c.id
-                AND a.chat_id=%s AND a.status IN ('sent','uncertain','sending'))''',
+                AND a.chat_id=%s AND (a.status IN ('sent','uncertain','sending') OR
+                  (a.status='failed' AND a.error_code IN ('telegram_rejected','caption_too_long',
+                    'invalid_video_type','empty_video','invalid_button_data','video_too_large'))))''',
             (sub['level'], sub['learning_language'], sub['explanation_language'], sub['chat_id']))
         return cur.fetchone()[0]
 

@@ -136,3 +136,16 @@ test('provider cooldown is durable and cannot be shortened by another worker',as
   assert.ok(Number(rows.rows[0].remaining)>1190);
  }finally{await db.close();}
 });
+
+test('ready captions outrank incomplete media and refused lessons cannot monopolize future slots',async()=>{
+ const db=new PGlite();
+ try{
+  for(const file of ['schema.sql','scheduling.sql','reliability.sql'])await db.exec(read(file));
+  await db.exec("INSERT INTO subscribers(chat_id) VALUES(1); INSERT INTO lesson_content(content_key,phrase,topic,level,learning_language,clip_id,video_title,source_url,telegram_file_id) VALUES('old','old','t','B1','en','1','Film','https://example.com','f1'),('ready','ready','t','B1','en','2','Film','https://example.com','f2'); INSERT INTO lesson_captions VALUES(2,'ar','ready caption');");
+  let n=0;
+  const query=read('delivery_store.py').match(/cur.execute\("""(SELECT recipient.chat_id[\s\S]*?)"""/)[1].replace(/%s/g,()=>'$'+(++n));
+  assert.equal((await db.query(query,[[1],'B1','en'])).rows[0].id,2);
+  await db.exec("INSERT INTO delivery_attempts(chat_id,due_at,content_id,status,error_code) VALUES(1,now()-interval '1 day',2,'failed','telegram_rejected')");
+  assert.equal((await db.query(query,[[1],'B1','en'])).rows[0].id,1);
+ }finally{await db.close();}
+});
