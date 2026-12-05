@@ -13,6 +13,7 @@ import db
 import multilingual
 import phrases
 import source_first
+from ai_observability import provider_ready
 from async_file import open_binary_async
 from config import config
 from lessons import caption as render_caption
@@ -45,6 +46,7 @@ def localized_caption(text: str, clip, level: str, learning: str, explanation: s
 
 def select_localized_clip(level: str, learning: str, excluded=None):
     """Find an expression and verify its audio before returning its clip."""
+    provider_ready()  # Do not download/search fresh media while API requests are deferred.
     seen, topics = db.phrase_history(level, learning)
     seen = seen | {text.casefold() for text in (excluded or ())}
     if learning in source_first.SEEDS:

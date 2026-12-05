@@ -137,8 +137,15 @@ def assign_cached(subscribers):
                         SELECT 1 FROM prepared_media m WHERE m.content_id=c.id AND m.expires_at>now()))
                       AND NOT EXISTS (SELECT 1 FROM delivery_attempts a
                         WHERE a.chat_id=recipient.chat_id AND a.content_id=c.id
-                          AND a.status IN ('sent','uncertain','sending'))
-                    ORDER BY c.created_at,c.id LIMIT 1
+                          AND (a.status IN ('sent','uncertain','sending') OR
+                            (a.status='failed' AND a.error_code IN (
+                              'telegram_rejected','caption_too_long','invalid_video_type',
+                              'empty_video','invalid_button_data','video_too_large'))))
+                    ORDER BY NOT EXISTS (
+                        SELECT 1 FROM lesson_captions cap WHERE cap.content_id=c.id
+                        AND cap.explanation_language=COALESCE((SELECT p.explanation_language
+                            FROM subscriber_preferences p WHERE p.chat_id=recipient.chat_id),'ar')
+                    ),c.created_at,c.id LIMIT 1
                 ) chosen ON TRUE""", ([s['chat_id'] for s in audience], level, learning))
             assigned.update(cur.fetchall())
     return [dict(sub, queue_content_id=assigned.get(sub['chat_id'])) for sub in subscribers]
