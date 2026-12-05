@@ -12,6 +12,7 @@ def setup(monkeypatch):
     conn=MagicMock()
     conn.__enter__.return_value=conn
     cur=conn.cursor.return_value.__enter__.return_value
+    cur.fetchone.return_value=None
     monkeypatch.setattr(db,'connect',lambda:conn)
     return cur
 
@@ -36,3 +37,29 @@ def test_metrics_failure_never_masks_original_error(monkeypatch):
     monkeypatch.setattr(db,'connect',lambda:(_ for _ in ()).throw(RuntimeError('db unavailable')))
     with pytest.raises(ValueError,match='original'):
         usage.tracked('explanation',lambda **_:(_ for _ in ()).throw(ValueError('original')),model='test')
+
+
+def test_shared_cooldown_blocks_request_without_spending_tokens(monkeypatch):
+    cur=setup(monkeypatch)
+    cur.fetchone.return_value=(1,)
+    request=MagicMock()
+    with pytest.raises(usage.ProviderCoolingDown):
+        usage.tracked('transcription',request,model='audio')
+    request.assert_not_called()
+
+
+@pytest.mark.parametrize('header,expected',[('60',300),('1200',1200),('999999',86400),('invalid',900)])
+def test_throttling_persists_bounded_retry_after_and_preserves_error(monkeypatch,header,expected):
+    cur=setup(monkeypatch)
+    class Throttled(Exception):
+        status_code=429
+        response=SimpleNamespace(headers={'retry-after':header})
+    error=Throttled('quota')
+    def request(**kwargs):
+        raise error
+    with pytest.raises(Throttled) as caught:
+        usage.tracked('explanation',request,model='test')
+    assert caught.value is error
+    calls=[c for c in cur.execute.call_args_list if 'INSERT INTO ai_provider_backoff' in c.args[0]]
+    assert calls[0].args[1]==(expected,)
+    assert cur.execute.call_args.args[1][2]=='failed'
