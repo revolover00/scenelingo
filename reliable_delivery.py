@@ -70,7 +70,24 @@ async def send_video(bot, chat_id, video, caption, markup, sleep=asyncio.sleep):
         except BadRequest as error:
             message = str(error).lower()
             invalid_file = any(term in message for term in ('file identifier', 'file_id', 'file reference'))
-            return 'failed', 'cached_media_invalid' if invalid_file else 'telegram_rejected', None
+            reason = 'cached_media_invalid' if invalid_file else 'telegram_rejected'
+            for fragment, category in (
+                ('caption is too long', 'caption_too_long'),
+                ('chat not found', 'chat_not_found'),
+                ('wrong file identifier', 'cached_media_invalid'),
+                ('wrong remote file', 'cached_media_invalid'),
+                ('video content type', 'invalid_video_type'),
+                ('file must be non-empty', 'empty_video'),
+                ('button_data_invalid', 'invalid_button_data'),
+                ('request entity too large', 'video_too_large'),
+                ('not enough rights', 'chat_permissions'),
+            ):
+                if fragment in message:
+                    reason = category
+                    break
+            # Do not log arbitrary provider error text (may contain identifiers).
+            log.warning('Telegram explicitly rejected lesson: %s', reason)
+            return 'failed', reason, None
         except NetworkError:
             return 'uncertain', 'network_timeout', None
         except TelegramError:
