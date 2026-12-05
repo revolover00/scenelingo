@@ -6,6 +6,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from ai_observability import provider_ready
 import content_reserve
 import db
 
@@ -18,8 +19,24 @@ def snapshot():
     return bool(rows) and all(ready >= content_reserve.TARGET for _, _, ready in rows)
 
 
+def retry_deferred_once():
+    """An explicit manual batch may retry current depleted groups once.
+
+    Retain failure counts, and never override the shared provider cooldown.
+    Subsequent pass failures use the ordinary group backoff again.
+    """
+    provider_ready()
+    groups = {(s['level'], s['learning_language']) for s in db.due_subscribers(1440)
+              if db.still_due_with_settings(s,1440) and content_reserve.stock(s)<content_reserve.TARGET}
+    with db.session() as conn, conn.cursor() as cur:
+        for level, language in sorted(groups):
+            cur.execute('UPDATE reserve_backoff SET retry_at=now() WHERE level=%s AND learning_language=%s', (level,language))
+
+
 def main():
     db.init_db()
+    if os.environ.get('RESERVE_RETRY_DEFERRED') == 'true':
+        retry_deferred_once()
     attempts = min(9, max(1, int(os.environ.get('RESERVE_PASSES', '6'))))
     for attempt in range(attempts):
         if snapshot():
