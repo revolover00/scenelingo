@@ -1,4 +1,5 @@
 """Record reported API usage only, never prompts, transcripts, keys or prices."""
+import hashlib
 import logging
 import time
 
@@ -11,12 +12,18 @@ class ProviderCoolingDown(RuntimeError):
     pass
 
 
+def provider_scope():
+    # Opaque credential-specific identity, never log it or persist the secret.
+    key = getattr(config, 'groq_api_key', '')
+    return 'groq:' + hashlib.sha256(key.encode()).hexdigest() if key else 'groq'
+
+
 def provider_ready():
     if not (config.database_url and config.bot_token):
         return
     import db
     with db.session() as conn, conn.cursor() as cur:
-        cur.execute("SELECT 1 FROM ai_provider_backoff WHERE provider='groq' AND retry_at>now()")
+        cur.execute("SELECT 1 FROM ai_provider_backoff WHERE provider=%s AND retry_at>now()", (provider_scope(),))
         if cur.fetchone():
             raise ProviderCoolingDown('AI provider is cooling down after throttling')
 
@@ -33,8 +40,8 @@ def defer_provider(error):
     import db
     with db.session() as conn, conn.cursor() as cur:
         cur.execute("""INSERT INTO ai_provider_backoff(provider,retry_at)
-            VALUES('groq',now()+make_interval(secs=>%s))
-            ON CONFLICT(provider) DO UPDATE SET retry_at=GREATEST(ai_provider_backoff.retry_at,EXCLUDED.retry_at)""", (seconds,))
+            VALUES(%s,now()+make_interval(secs=>%s))
+            ON CONFLICT(provider) DO UPDATE SET retry_at=GREATEST(ai_provider_backoff.retry_at,EXCLUDED.retry_at)""", (provider_scope(), seconds))
 
 
 def tracked(operation, request, **kwargs):
