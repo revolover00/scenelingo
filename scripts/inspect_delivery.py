@@ -13,7 +13,7 @@ def main():
         'recent_run_outcomes': "SELECT status,count(*) FROM delivery_runs WHERE finished_at>now()-interval '24 hours' GROUP BY 1",
         'ai_outcomes': "SELECT operation,model,status,count(*) FROM ai_usage WHERE created_at>now()-interval '24 hours' GROUP BY 1,2,3",
         'reserve_cooldowns': "SELECT level,learning_language,failures,retry_at>now() FROM reserve_backoff ORDER BY 1,2",
-        'provider_cooldown': "SELECT provider,retry_at>now(),greatest(0,extract(epoch FROM retry_at-now()))::int FROM ai_provider_backoff",
+        'provider_cooldown': "SELECT split_part(provider,':',1),retry_at>now(),greatest(0,extract(epoch FROM retry_at-now()))::int FROM ai_provider_backoff",
     }
     with db.session() as conn,conn.cursor() as cur:
         for label,query in checks.items():

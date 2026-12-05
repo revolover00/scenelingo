@@ -130,8 +130,8 @@ test('provider cooldown is durable and cannot be shortened by another worker',as
  const db=new PGlite();
  try{
   await db.exec(read('schema.sql'));await db.exec(read('reliability.sql'));
-  const sql=read('ai_observability.py').match(/cur.execute\("""(INSERT INTO ai_provider_backoff[\s\S]*?)"""/)[1].replace('%s','$1');
-  await db.query(sql,[1200]);await db.query(sql,[300]);
+  const sql=read('ai_observability.py').match(/cur.execute\("""(INSERT INTO ai_provider_backoff[\s\S]*?)"""/)[1].replace('%s','$1').replace('%s','$2');
+  await db.query(sql,['groq',1200]);await db.query(sql,['groq',300]);
   const rows=await db.query("SELECT extract(epoch FROM retry_at-now()) AS remaining FROM ai_provider_backoff WHERE provider='groq'");
   assert.ok(Number(rows.rows[0].remaining)>1190);
  }finally{await db.close();}

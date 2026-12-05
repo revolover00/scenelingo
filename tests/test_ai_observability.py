@@ -61,5 +61,15 @@ def test_throttling_persists_bounded_retry_after_and_preserves_error(monkeypatch
         usage.tracked('explanation',request,model='test')
     assert caught.value is error
     calls=[c for c in cur.execute.call_args_list if 'INSERT INTO ai_provider_backoff' in c.args[0]]
-    assert calls[0].args[1]==(expected,)
+    assert calls[0].args[1]==('groq',expected)
     assert cur.execute.call_args.args[1][2]=='failed'
+
+
+def test_rotated_credentials_have_independent_cooldown_scopes(monkeypatch):
+    monkeypatch.setattr(usage,'config',SimpleNamespace(groq_api_key='fixture-one'))
+    first=usage.provider_scope()
+    assert 'fixture-one' not in first
+    monkeypatch.setattr(usage,'config',SimpleNamespace(groq_api_key='fixture-two'))
+    assert usage.provider_scope()!=first
+    monkeypatch.setattr(usage,'config',SimpleNamespace(groq_api_key='fixture-one'))
+    assert usage.provider_scope()==first
