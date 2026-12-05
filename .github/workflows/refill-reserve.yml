@@ -22,5 +22,6 @@ jobs:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          RESERVE_RETRY_DEFERRED: 'true'
           GROQ_MODEL: qwen/qwen3.8-27b
         run: python scripts/run_daily_with_diagnostics.py scripts/refill_reserve_batch.py
