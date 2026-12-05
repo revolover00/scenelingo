@@ -106,3 +106,9 @@ CREATE TABLE IF NOT EXISTS reserve_backoff (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY(level,learning_language)
 );
+
+-- Shared across delivery and refill workers; API throttling must survive restarts.
+CREATE TABLE IF NOT EXISTS ai_provider_backoff (
+    provider TEXT PRIMARY KEY,
+    retry_at TIMESTAMPTZ NOT NULL
+);
