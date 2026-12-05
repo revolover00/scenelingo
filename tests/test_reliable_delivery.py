@@ -229,3 +229,16 @@ def test_due_media_is_saved_before_caption_failure_without_claiming_send(monkeyp
     bot.send_video.assert_not_called()
     worker.store.claim.assert_not_called()
     worker.db.advance_due_after_delivery.assert_not_called()
+
+
+@pytest.mark.parametrize('message,code',[
+    ('Wrong remote file identifier specified','cached_media_invalid'),
+    ('Message caption is too long','caption_too_long'),
+    ('Chat not found','chat_not_found'),
+    ('BUTTON_DATA_INVALID','invalid_button_data'),
+])
+def test_explicit_telegram_rejections_are_diagnosed_without_echoing_text(message,code):
+    bot=SimpleNamespace(send_video=AsyncMock(side_effect=BadRequest(message)))
+    outcome,reason,response=asyncio.run(worker.send_video(bot,1,'file','caption',None))
+    assert (outcome,reason,response)==('failed',code,None)
+    assert bot.send_video.await_count==1
