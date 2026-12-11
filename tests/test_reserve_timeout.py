@@ -24,3 +24,26 @@ def test_source_timeout_is_catchable_and_restores_previous_handler(monkeypatch):
     assert handlers[-1]=='previous'
     assert alarm.call_args_list[0].args==(150,)
     assert alarm.call_args.args==(0,)
+
+
+def test_deadline_escapes_broad_provider_retry_handler(monkeypatch):
+    import provider_deadline
+    handler=[]
+    monkeypatch.setattr(provider_deadline.signal,'signal',lambda sig,fn: handler.append(fn))
+    monkeypatch.setattr(provider_deadline.signal,'alarm',lambda seconds:None)
+    swallowed=[]
+    def provider():
+        try:
+            handler[0](None,None)
+        except Exception:
+            swallowed.append(True)
+    with pytest.raises(TimeoutError):
+        provider_deadline.bounded(provider,1)()
+    assert swallowed==[]
+
+
+def test_due_generation_and_lookahead_are_bounded_without_wrapping_telegram():
+    text=Path('daily_job.py').read_text()
+    assert 'Bot(token=config.bot_token), bounded(select_localized_clip, 150)' in text
+    assert 'bounded(localized_caption, 45), bounded(restore_clip, 90)' in text
+    assert "], bounded(select_localized_clip, 150), bounded(localized_caption, 45))" in text

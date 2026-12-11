@@ -12,6 +12,7 @@ import clip_cafe
 import db
 import multilingual
 import phrases
+from provider_deadline import bounded
 import source_first
 from ai_observability import provider_ready
 from async_file import open_binary_async
@@ -255,9 +256,9 @@ def main() -> None:
             with ExitStack() as media:
                 def restore_clip(content):
                     return media.enter_context(preparation.restore(content, reload_verified_clip))
-                asyncio.run(run(subscribers, Bot(token=config.bot_token), select_localized_clip,
-                                localized_caption, restore_clip, stats, prepared_lookup=preparation.ready, shared_queue=True, persist_media=preparation.save_media))
-            prepared, failed = preparation.prepare([sub for sub in db.due_subscribers(preparation.LOOKAHEAD_MINUTES) if sub['due_at'] > datetime.now(timezone.utc)], select_localized_clip, localized_caption)
+                asyncio.run(run(subscribers, Bot(token=config.bot_token), bounded(select_localized_clip, 150),
+                                bounded(localized_caption, 45), bounded(restore_clip, 90), stats, prepared_lookup=preparation.ready, shared_queue=True, persist_media=preparation.save_media))
+            prepared, failed = preparation.prepare([sub for sub in db.due_subscribers(preparation.LOOKAHEAD_MINUTES) if sub['due_at'] > datetime.now(timezone.utc)], bounded(select_localized_clip, 150), bounded(localized_caption, 45))
             log.info('Lookahead: %s slots prepared, %s failed', prepared, failed)
             status = 'failed' if stats.failed or stats.uncertain or failed else 'completed'
         finally:
